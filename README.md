@@ -57,6 +57,60 @@ Research behind the method:
 - Eichholtz (1997), A Long Run House Price Index: The Herengracht Index, 1628–1973: https://ideas.repec.org/a/bla/reesec/v25y1997i2p175-192.html
 - Jordà, Knoll, Kuvshinov, Schularick, Taylor (2017), The Rate of Return on Everything, 1870–2015: https://www.nber.org/papers/w24112
 
+## How accurate is the neural network
+
+### In plain English
+
+- **Out of 100 new situations, the network gives the same answer as the full simulation about 93 times.** If you leave out the close calls, where buying and renting are nearly equal, it agrees about 97 or 98 times out of 100.
+- **When it says "buy", it is almost always right.** About 97 out of 100 "buy" answers are correct.
+- **It is a little careful about saying "buy".** In about 1 out of 10 cases where buying really wins, it says "rent" instead. These are mostly close calls.
+- **It does not just memorise.** It scores the same on situations it has never seen as on the ones it learned from.
+- **Luck still matters.** Life gives you only one future. For a single random future, the network is right about 80 times out of 100. That sounds lower, but even a perfect prediction could not do better than about 81 out of 100, because close cases can go either way.
+- **What these numbers do not say.** They show the network copies the simulator well. They do not prove the simulator predicts real life, because there is no data on real people who rented or bought and how rich they became. The simulator is only as good as its data and assumptions (see "How the decision is made").
+
+### How it was measured
+
+The network was trained exactly as on the page (60,000 simulated cases, 12 passes, same random seed, so the same network). It was then tested on cases it had never seen, in two ways:
+
+- **Test A:** 2,000 new cases. The "right answer" is what wins in at least half of 300 simulated futures for that case.
+- **Test B:** 20,000 new cases. The "right answer" is what happened in one single random future, like real life.
+
+### Test A: network vs the full simulation
+
+| Metric | Plain-English meaning | All 2,000 cases | Without close calls (simulation 40–60%) |
+|---|---|---|---|
+| Accuracy | How often the answer is right | **92.8%** | **97.5%** |
+| Precision, buy | When it says "buy", how often that is right | 96.8% | 99.0% |
+| Recall, buy | Of all cases where buying wins, how many it finds | 89.4% | 96.2% |
+| F1, buy | One score combining precision and recall (1.0 = perfect) | **0.929** | 0.976 |
+| Precision, rent | When it says "rent", how often that is right | 88.9% | 95.8% |
+| Recall, rent | Of all cases where renting wins, how many it finds | 96.6% | 98.9% |
+| F1, rent | Combined score for "rent" | **0.925** | 0.973 |
+| Macro F1 | Average of the buy and rent F1 scores | **0.927** | 0.975 |
+| ROC AUC | How well it ranks cases from "surely rent" to "surely buy" (0.5 = coin flip, 1.0 = perfect) | 0.988 | 0.998 |
+| Brier score | Average squared error of its probabilities (0 = perfect, 0.25 = always saying 50%) | 0.074 | 0.050 |
+
+Average gap between the network's probability and the simulation's probability: **5.8 percentage points**.
+
+What happened in the 2,000 cases:
+
+| | Simulation says buy | Simulation says rent |
+|---|---|---|
+| **Network says buy** | 955 (right) | 32 (wrong) |
+| **Network says rent** | 113 (wrong) | 900 (right) |
+
+### Test B: network vs one random future
+
+| Metric | Value |
+|---|---|
+| Accuracy | 79.5% |
+| Best possible accuracy (knowing each case's true probability) | about 80.6% |
+| F1, buy / rent | 0.80 / 0.79 |
+| ROC AUC | 0.88 |
+| Accuracy on its own training data | 79.4% (same as on new data, so no overfitting) |
+
+Measured on 12 November 2026.
+
 ## What is not used, and why
 
 | Cost | Used? | Why |
