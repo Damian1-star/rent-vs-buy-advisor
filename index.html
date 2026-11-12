@@ -1,0 +1,332 @@
+<meta charset="utf-8">
+<title>Rent or Buy Advisor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky form on the left, a scrolling report on the right (verdict → place → future → network → research → sources).
+   Same palette and type as the Euro Mortgage Planner; buy = principal blue, rent = interest amber. */
+:root{
+  --bg:#F2F4F7; --surface:#FFFFFF; --sunk:#E9EDF2; --ink:#172033; --muted:#5B6477; --line:#DDE2EA;
+  --buy:#2D5F8B; --rent:#C7832B; --land:#DCE3EB; --sea:#EEF2F6; --good:#2E7D55; --bad:#B4452F; --focus:#2D5F8B;
+  --display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0E131C; --surface:#161D29; --sunk:#1C2432; --ink:#E6EAF1; --muted:#98A2B5; --line:#27303F;
+    --buy:#6FA3D6; --rent:#E0A152; --land:#253042; --sea:#121925; --good:#5FC08A; --bad:#E57A62; --focus:#6FA3D6;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0E131C; --surface:#161D29; --sunk:#1C2432; --ink:#E6EAF1; --muted:#98A2B5; --line:#27303F;
+  --buy:#6FA3D6; --rent:#E0A152; --land:#253042; --sea:#121925; --good:#5FC08A; --bad:#E57A62; --focus:#6FA3D6;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);
+  padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:var(--buy)}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+header h1{font:700 clamp(28px,4vw,42px)/1.05 var(--display);letter-spacing:-.02em;margin:0;text-wrap:balance}
+header p{margin:8px 0 0;color:var(--muted);max-width:68ch}
+.app{display:grid;grid-template-columns:minmax(280px,350px) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;min-width:0}
+aside{display:flex;flex-direction:column;gap:16px}
+@media (min-width:901px){aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);max-height:calc(100vh - 32px);overflow:auto}}
+main{display:flex;flex-direction:column;gap:24px;min-width:0}
+.group{display:flex;flex-direction:column;gap:12px}
+.group + .group{border-top:1px solid var(--line);padding-top:16px}
+.label{font:600 11px/1 var(--sans);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field > label{font-size:13px;color:var(--muted)}
+.inp{display:flex;align-items:center;gap:6px;background:var(--sunk);border:1px solid transparent;border-radius:6px;padding:0 10px}
+.inp:focus-within{border-color:var(--focus);background:var(--surface)}
+.inp input,.inp select{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:500 15px var(--mono);padding:8px 0;outline:none;font-variant-numeric:tabular-nums}
+.inp input::placeholder{color:var(--muted);opacity:.85}
+.inp select{font-family:var(--sans)}
+.inp span{color:var(--muted);font:13px var(--mono)}
+input[type=range]{width:100%;accent-color:var(--buy)}
+.hint{font-size:12px;color:var(--muted);margin:0}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+details[open] summary{margin-bottom:12px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+h2{font:700 22px/1.15 var(--display);margin:0 0 4px;letter-spacing:-.01em;text-wrap:balance}
+h3{font:600 15px/1.3 var(--sans);margin:0}
+.sub{color:var(--muted);margin:0 0 16px;max-width:72ch}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* verdict */
+.verdict{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}
+@media (max-width:700px){.verdict{grid-template-columns:minmax(0,1fr)}}
+.answer{font:700 clamp(34px,5vw,52px)/1 var(--display);letter-spacing:-.02em;margin:6px 0 10px}
+.answer.buy{color:var(--buy)} .answer.rent{color:var(--rent)}
+.meter{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--rent) 0 50%,var(--buy) 50% 100%);opacity:.9}
+.meter i{position:absolute;top:-5px;width:4px;height:24px;border-radius:2px;background:var(--ink);transform:translateX(-2px)}
+.meter-scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{font:500 12px/1 var(--sans);padding:6px 9px;border-radius:999px;background:var(--sunk);color:var(--ink)}
+.chip.warn{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.chip.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;margin:0;align-content:start}
+.kv dt{color:var(--muted);font-size:14px}
+.kv dd{margin:0;text-align:right;font:500 14px var(--mono);font-variant-numeric:tabular-nums}
+.kv .src{display:block;font:11px var(--sans);color:var(--muted)}
+
+/* map */
+.mapbox{position:relative;border-radius:8px;overflow:hidden;background:var(--sea);border:1px solid var(--line)}
+#map{display:block;width:100%;height:auto;cursor:crosshair;touch-action:none}
+.maptools{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:10px;display:flex;gap:6px}
+.btn{font:500 13px var(--sans);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer}
+.btn:hover{border-color:var(--buy)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px;color:var(--muted);margin-top:10px}
+.ramp{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--buy),var(--land),var(--rent))}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:18px}
+@media (max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font:600 11px/1 var(--sans);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+td.r,th.r{text-align:right}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--buy);vertical-align:middle;margin-right:6px}
+
+/* charts */
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{fill:var(--muted);font:11px var(--sans)}
+.chart .axis line,.chart .axis path{stroke:var(--line)}
+.chart .grid line{stroke:var(--line);stroke-dasharray:2 3}
+.key{display:flex;gap:16px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.key b{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+
+/* network */
+.netwrap{overflow-x:auto}
+#net{display:block;min-width:720px;width:100%;height:auto}
+#net text{fill:var(--ink);font:11px var(--sans)}
+#net .muted{fill:var(--muted)}
+.status{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.progress{flex:1;min-width:120px;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--buy);transition:width .2s}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font:12px var(--sans);padding:6px 8px;border-radius:6px;max-width:260px;z-index:20}
+
+/* how it works */
+.steps{display:flex;flex-direction:column;gap:0;counter-reset:s;margin:0;padding:0;list-style:none;max-width:78ch}
+.steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.steps li:last-child{border-bottom:0}
+.steps li::before{content:counter(s);font:700 22px/1.1 var(--display);color:var(--buy)}
+.steps b{display:block;margin-bottom:2px}
+.prose{max-width:74ch;display:flex;flex-direction:column;gap:14px}
+.prose p{margin:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.fact{border-top:2px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.fact p{margin:0;color:var(--ink)}
+.fact .local{font:500 13px var(--mono);color:var(--buy)}
+ol.sources{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+ol.sources span{display:block;color:var(--muted);font-size:13px}
+ol.sources a{word-break:break-all}
+footer{color:var(--muted);font-size:13px;max-width:80ch}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Rent or Buy Advisor</h1>
+    <p>Pick a place on the map and enter your finances. Local market data (weighted by distance) feeds a financial simulator, and a small neural network trained on 60,000 simulated futures tells you which choice is more likely to leave you richer.</p>
+  </header>
+
+  <div class="app">
+    <aside class="panel" aria-label="Your situation">
+      <form id="form" novalidate>
+        <div class="group">
+          <div class="label">Place</div>
+          <div class="field">
+            <label for="place">City (or click anywhere on the map)</label>
+            <div class="inp"><input id="place" list="cities" autocomplete="off" placeholder="Type a city…"></div>
+            <datalist id="cities"></datalist>
+          </div>
+          <div class="field">
+            <label for="radius">Local influence radius: <b id="radius-out" class="num"></b></label>
+            <input id="radius" type="range" min="50" max="3000" step="25" value="300">
+            <p class="hint">A city this far away counts half as much as data at your spot; at twice the distance, one sixteenth. A small share of weight is spread over the whole world, so places without local data still get an estimate.</p>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="label">Your money</div>
+          <div class="row2">
+            <div class="field"><label for="income">Net income / month</label><div class="inp"><input id="income" type="number" min="0" step="100" value="2600"><span>€</span></div></div>
+            <div class="field"><label for="savings">Savings</label><div class="inp"><input id="savings" type="number" min="0" step="1000" value="65000"><span>€</span></div></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="debts">Other loan payments</label><div class="inp"><input id="debts" type="number" min="0" step="50" value="0"><span>€/mo</span></div></div>
+            <div class="field"><label for="dsti">Bank payment limit</label><div class="inp"><input id="dsti" type="number" min="10" max="70" step="1" value="40"><span>% inc.</span></div></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="label">The home</div>
+          <div class="row2">
+            <div class="field"><label for="size">Size</label><div class="inp"><input id="size" type="number" min="15" step="5" value="65"><span>m²</span></div></div>
+            <div class="field"><label for="area">Location</label><div class="inp"><select id="area"><option value="c">City centre</option><option value="o" selected>Outside centre</option></select></div></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="price">Price (blank = local data)</label><div class="inp"><input id="price" type="number" min="0" step="1000"><span>€</span></div></div>
+            <div class="field"><label for="rent">Rent (blank = local data)</label><div class="inp"><input id="rent" type="number" min="0" step="10"><span>€/mo</span></div></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="label">Your plans</div>
+          <div class="row2">
+            <div class="field"><label for="horizon">Years you'd stay</label><div class="inp"><input id="horizon" type="number" min="1" max="30" step="1" value="10"><span>yrs</span></div></div>
+            <div class="field"><label for="stability">Job and life</label><div class="inp"><select id="stability">
+              <option value="0.02">Very settled</option><option value="0.05" selected>Fairly settled</option><option value="0.10">Might move</option><option value="0.20">Likely to move</option></select></div></div>
+          </div>
+          <div class="field">
+            <label for="discipline">If renting is cheaper, how much of the difference would you really invest? <b id="discipline-out" class="num"></b></label>
+            <input id="discipline" type="range" min="0" max="100" step="5" value="70">
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="label">Mortgage</div>
+          <div class="row2">
+            <div class="field"><label for="dp">Down payment</label><div class="inp"><input id="dp" type="number" min="0" max="100" step="1" value="20"><span>%</span></div></div>
+            <div class="field"><label for="term">Term</label><div class="inp"><input id="term" type="number" min="5" max="40" step="1" value="30"><span>yrs</span></div></div>
+          </div>
+          <div class="field"><label for="rate">Interest rate (blank = local data)</label><div class="inp"><input id="rate" type="number" min="0" max="60" step="0.05"><span>%</span></div></div>
+        </div>
+
+        <div class="group">
+          <details>
+            <summary>Costs and expected returns</summary>
+            <div class="group">
+              <div class="row2">
+                <div class="field"><label for="buyCost">Buying costs</label><div class="inp"><input id="buyCost" type="number" min="0" max="20" step="0.5" value="4"><span>%</span></div></div>
+                <div class="field"><label for="sellCost">Selling costs</label><div class="inp"><input id="sellCost" type="number" min="0" max="15" step="0.5" value="3"><span>%</span></div></div>
+              </div>
+              <div class="field"><label for="ownerCost">Upkeep + property tax + insurance / year</label><div class="inp"><input id="ownerCost" type="number" min="0" max="5" step="0.1" value="1.2"><span>% of value</span></div></div>
+              <div class="row2">
+                <div class="field"><label for="houseGrowth">Home price growth</label><div class="inp"><input id="houseGrowth" type="number" step="0.1"><span>%/yr</span></div></div>
+                <div class="field"><label for="invReturn">Investment return</label><div class="inp"><input id="invReturn" type="number" step="0.1"><span>%/yr</span></div></div>
+              </div>
+              <p class="hint">Blank growth = half the local 10-year house price trend + half local inflation (booms fade). Blank return = local inflation + 4 points. Rents grow with home prices.</p>
+            </div>
+          </details>
+        </div>
+      </form>
+    </aside>
+
+    <main>
+      <section class="panel" aria-labelledby="verdict-h">
+        <div class="verdict">
+          <div>
+            <div class="label" id="verdict-h">Recommendation for <span id="v-place"></span></div>
+            <div class="answer" id="v-answer">…</div>
+            <p id="v-text" style="margin:0 0 14px"></p>
+            <div class="meter" aria-hidden="true"><i id="v-mark-nn" title="Neural network"></i></div>
+            <div class="meter-scale"><span>Rent is better</span><span id="v-pct" class="num"></span><span>Buy is better</span></div>
+            <div class="chips" id="v-chips"></div>
+          </div>
+          <dl class="kv" id="v-kv"></dl>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="place-h">
+        <h2 id="place-h">Your place and the data behind it</h2>
+        <p class="sub">Dots are the 591 cities with data, coloured by price-to-rent ratio (blue = cheap to buy relative to rent, amber = expensive). Bigger dots weigh more in your estimate. Drag to pan, scroll or pinch to zoom, click to move the pin.</p>
+        <div class="mapbox">
+          <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map with your chosen place"></svg>
+          <div class="maptools"><button type="button" class="btn" id="zoom-place">Zoom to place</button><button type="button" class="btn" id="zoom-world">World</button></div>
+        </div>
+        <div class="legend"><span>Price-to-rent</span><span class="num">10</span><span class="ramp"></span><span class="num">30+</span><span>· ring = influence radius</span></div>
+        <div class="grid2">
+          <div>
+            <h3 style="margin-bottom:8px">Local market estimate</h3>
+            <dl class="kv" id="market-kv"></dl>
+          </div>
+          <div>
+            <h3 style="margin-bottom:8px">Cities that shape this estimate</h3>
+            <div class="tablewrap"><table><thead><tr><th>City</th><th class="r">Distance</th><th class="r">Weight</th><th class="r">P/R</th></tr></thead><tbody id="near"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="future-h">
+        <h2 id="future-h">Your wealth if things go as expected</h2>
+        <p class="sub" id="future-sub"></p>
+        <div class="key"><span><b style="background:var(--buy)"></b>Buy: home equity after selling costs + investments</span><span><b style="background:var(--rent)"></b>Rent: investments</span></div>
+        <svg id="wealth" class="chart" viewBox="0 0 760 280" role="img" aria-label="Net worth over time, buy vs rent"></svg>
+        <h3 style="margin:18px 0 6px">2,000 random futures</h3>
+        <p class="sub" id="mc-sub" style="margin-bottom:8px"></p>
+        <svg id="hist" class="chart" viewBox="0 0 760 170" role="img" aria-label="Distribution of buy minus rent outcomes"></svg>
+      </section>
+
+      <section class="panel" aria-labelledby="net-h">
+        <h2 id="net-h">Inside the neural network</h2>
+        <p class="sub">13 numbers about you and your place go in on the left. Each line is a learned weight. Its colour shows where your signal on that line pushes the answer (blue towards buying, amber towards renting) and its thickness how much. Darker circles fire more strongly. Hover anything for details.</p>
+        <div class="status"><span id="train-text">Starting…</span><div class="progress"><i id="train-bar"></i></div><button type="button" class="btn" id="retrain">Retrain with new random futures</button></div>
+        <div class="netwrap"><svg id="net" viewBox="0 0 900 440" role="img" aria-label="Neural network diagram"></svg></div>
+        <div style="margin-top:18px">
+          <h3>What moves your answer</h3>
+          <p class="hint" style="margin:4px 0 8px">Percentage points your answer moves because of each input, compared with a typical case from the training data. Blue pushes towards buying, amber towards renting.</p>
+          <svg id="attr" class="chart" viewBox="0 0 760 320" role="img" aria-label="Input importance"></svg>
+        </div>
+        <div class="grid2">
+          <div>
+            <h3>Training</h3>
+            <p class="hint" style="margin:4px 0 8px">Loss (cross-entropy) falls as the network learns from simulated futures.</p>
+            <svg id="loss" class="chart" viewBox="0 0 380 150" role="img" aria-label="Training loss"></svg>
+          </div>
+          <div>
+            <h3>Check against the full simulation</h3>
+            <p class="hint" style="margin:4px 0 8px" id="val-text">300 new cases the network never saw: network answer vs share of 300 simulated futures where buying won.</p>
+            <svg id="calib" class="chart" viewBox="0 0 380 190" role="img" aria-label="Network vs simulation"></svg>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="how-h">
+        <h2 id="how-h">How it works</h2>
+        <p class="sub">Five steps, run in your browser every time you change something.</p>
+        <ol class="steps">
+          <li><div><b>Locate</b>Every city's data gets weight 2<sup>−(distance ÷ radius)²</sup> + 0.002 ÷ (1 + (distance ÷ radius)²). Your spot counts fully, the radius half, the rest of the world a little.</div></li>
+          <li><div><b>Estimate the market</b>Weighted averages give price per m², price-to-rent ratio, mortgage rate, inflation and the 10-year house price trend.</div></li>
+          <li><div><b>Simulate</b>Year by year: mortgage, upkeep and rent are paid; whoever pays less invests the difference; homes, rents and markets move randomly; life can force a move.</div></li>
+          <li><div><b>Train</b>60,000 random people in random markets (all allowed to borrow) are simulated once each. The network learns which inputs lead to buying coming out ahead.</div></li>
+          <li><div><b>Decide</b>First the bank's hard rules: enough cash and a payment under the limit. Then your 13 inputs go through the network, which outputs the probability that buying leaves you with more wealth than renting.</div></li>
+        </ol>
+        <div class="prose" style="margin-top:18px">
+          <p><b>Why a neural network if there is a simulator?</b> The simulator needs thousands of runs to give a probability; the trained network gives it instantly and shows which inputs matter. The calibration chart above checks it against the simulator so you can see how much to trust it.</p>
+          <p><b>What it does not know:</b> how much you value stability, renovating, or a garden; rent control; tax rules in your country; and whether the past 10 years of prices will repeat. Treat the result as a careful estimate, not a promise. It is not financial advice.</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="research-h">
+        <h2 id="research-h">What decides rent vs buy</h2>
+        <p class="sub">The evidence in short, with the numbers for your place.</p>
+        <div class="facts" id="facts"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="src-h">
+        <h2 id="src-h">Sources</h2>
+        <p class="sub" id="src-sub"></p>
+        <ol class="sources" id="sources"></ol>
+      </section>
+    </main>
+  </div>
+  <footer>Market data is crowd-sourced (Numbeo) or national averages (ECB, BIS, World Bank, FRED); a single flat can differ a lot. Change any blank field to your real numbers for a sharper answer.</footer>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script src="data.js"></script>
+<script src="world.js"></script>
+<script src="model.js"></script>
+<script src="app.js"></script>
