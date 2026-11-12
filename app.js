@@ -518,19 +518,6 @@
     }).join("");
   }
 
-  function renderSources() {
-    $("src-sub").textContent = "Data downloaded " + DATA.meta.built + ". " + DATA.cities.length + " cities, " + Object.keys(DATA.countries).length + " countries. Every number on this page comes from these links or from your own inputs.";
-    const refs = [
-      { name: "Ben Felix (PWL Capital): renting vs owning and the 5% rule", url: "https://pwlcapital.com/?p=4924", used: "Unrecoverable-cost comparison shown in the verdict and research notes." },
-      { name: "Eichholtz (1997), A Long Run House Price Index: The Herengracht Index, 1628–1973", url: "https://ideas.repec.org/a/bla/reesec/v25y1997i2p175-192.html", used: "Why the model does not assume the last decade's price growth continues." },
-      { name: "Jordà, Knoll, Kuvshinov, Schularick, Taylor (2017), The Rate of Return on Everything, 1870–2015", url: "https://www.nber.org/papers/w24112", used: "Long-run housing vs equity returns." },
-      { name: "D3.js 7.9.0 and TopoJSON 3.0.2 (charts and map)", url: "https://d3js.org/", used: "Drawing only." },
-    ];
-    $("sources").innerHTML = DATA.meta.sources.concat(refs).map(function (s) {
-      return "<li><b>" + s.name + "</b><span>" + s.used + "</span><a href='" + s.url + "' target='_blank' rel='noopener'>" + s.url + "</a></li>";
-    }).join("");
-  }
-
   /* ---------------- start ---------------- */
   try {
     const saved = JSON.parse(localStorage.getItem("rvb-place") || "null");
@@ -542,7 +529,6 @@
     recompute();
   });
   $("form").addEventListener("submit", function (ev) { ev.preventDefault(); });
-  renderSources();
   updateMarket();
   zoomToPlace(false);
   trainingRun();
