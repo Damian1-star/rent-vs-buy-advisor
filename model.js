@@ -1,9 +1,10 @@
-/* Rent vs buy: location weighting, financial simulator and a small neural network.
+/* Rent or Buy Advisor: location weighting, a deterministic historical backtest and a small neural network.
    Pure functions only; app.js draws the page. Works in the browser and in Node. */
 (function (root) {
   "use strict";
 
-  /* ---------- random numbers (seeded, so every run trains the same network) ---------- */
+  /* Fixed-seed number generator. Used ONLY to set the network's starting weights and the order
+     it reads training cases, so every run trains exactly the same network. The backtest uses none. */
   function rngFrom(seed) {
     let a = seed >>> 0;
     const next = function () {
@@ -21,7 +22,7 @@
     return next;
   }
 
-  /* ---------- 1. Location: distance-weighted market numbers ---------- */
+  /* ---------- 1. Location: distance-weighted market numbers (today) ---------- */
   function distanceKm(lat1, lon1, lat2, lon2) {
     const r = Math.PI / 180;
     const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
@@ -68,164 +69,209 @@
     return out;
   }
 
-  /* ---------- 2. Financial simulator ---------- */
-  function monthlyPayment(loan, yearlyRate, years) {
-    if (loan <= 0) return 0;
-    const r = yearlyRate / 12, n = years * 12;
-    return r === 0 ? loan / n : (loan * r) / (1 - Math.pow(1 + r, -n));
+  /* ---------- 2. History helpers ---------- */
+  // H = window.RVB_HISTORY. Month index i ↔ month string.
+  function monthName(H, i) {
+    const y0 = +H.months[0].slice(0, 4), m0 = +H.months[0].slice(5, 7) - 1;
+    const t = y0 * 12 + m0 + i;
+    return Math.floor(t / 12) + "-" + String((t % 12) + 1).padStart(2, "0");
+  }
+  function yearOf(H, i) { return +monthName(H, i).slice(0, 4); }
+  function indexOf(H, y, m) { return (y - +H.months[0].slice(0, 4)) * 12 + (m - +H.months[0].slice(5, 7)); }
+  function lastIdx(s) { for (let i = s.length - 1; i >= 0; i--) if (s[i] != null) return i; return -1; }
+  function firstIdx(s) { for (let i = 0; i < s.length; i++) if (s[i] != null) return i; return -1; }
+
+  // Price of one unit of the investment in the country's currency at month i (cash = 1).
+  function assetPrice(H, c, asset, i) {
+    if (asset === "cash") return 1;
+    const usd = H.assets[asset].usd[i];
+    return usd == null || c.fx[i] == null ? null : usd * c.fx[i];
   }
 
-  /* p (all rates as fractions):
-     price, rent0 (monthly), savings, income (monthly net), debts (monthly), dsti,
-     dp, rate, term, buyCost, sellCost, ownerCost (maintenance + tax per year),
-     houseGrowth, rentGrowth, invReturn, horizon, moveProb, discipline.
-     opts: { rng, houseVol, invVol, rentVol, track } – no rng means the expected (no-luck) path. */
-  function simulate(p, opts) {
+  // Months where everything a backtest needs exists: [first, last] month index.
+  function usableRange(H, cc, asset) {
+    const c = H.countries[cc];
+    const series = [c.hpi, c.rpi, c.rate, c.fx].concat(asset === "cash" ? [] : [H.assets[asset].usd]);
+    return [Math.max.apply(null, series.map(firstIdx)), Math.min.apply(null, series.map(lastIdx))];
+  }
+
+  // Price level index for a year: product of (1 + inflation) of all earlier years.
+  // Money "in year Y" = money today × level(Y) / level(today's year).
+  function priceLevel(c, year) {
+    if (!c._lvl) Object.defineProperty(c, "_lvl", { value: {}, enumerable: false });
+    if (c._lvl[year] != null) return c._lvl[year];
+    const ys = Object.keys(c.cpi).map(Number);
+    const base = Math.min.apply(null, ys);
+    let lvl = 1;
+    for (let y = base; y < year; y++) lvl *= 1 + (c.cpi[y] != null ? c.cpi[y] : 0) / 100;
+    c._lvl[year] = lvl;
+    return lvl;
+  }
+
+  function monthlyPayment(loan, yearlyRate, months) {
+    if (loan <= 0) return 0;
+    const r = yearlyRate / 12;
+    return r === 0 ? loan / months : (loan * r) / (1 - Math.pow(1 + r, -months));
+  }
+
+  /* ---------- 3. The backtest: scenario A (buy) and scenario B (rent), month by month ----------
+     p: { cc, asset, start (month index), years,
+          priceToday, rentToday (both in the country's currency, for this home today),
+          incomeToday, livingToday, savingsToday (in today's money, country currency),
+          dp, term (years), fixYears, buyCost, sellCost, ownerCost (fractions), dsti }
+     Everything is deterministic: the same inputs always give the same numbers. */
+  function backtest(H, p, opts) {
     opts = opts || {};
-    const rng = opts.rng;
-    const houseVol = opts.houseVol == null ? 0.07 : opts.houseVol;
-    const invVol = opts.invVol == null ? 0.15 : opts.invVol;
-    const rentVol = opts.rentVol == null ? 0.015 : opts.rentVol;
+    const c = H.countries[p.cc];
+    const s = p.start, n = p.years * 12, e = s + n;
+    const aH = lastIdx(c.hpi), aR = lastIdx(c.rpi), todayYear = yearOf(H, H.months[1] - 1);
+    const lvlToday = priceLevel(c, todayYear);
+    const money = function (todayValue, i) { return todayValue * priceLevel(c, yearOf(H, i)) / lvlToday; };
 
-    const upfront = p.price * (p.dp + p.buyCost);
-    const loan = p.price * (1 - p.dp);
-    const pm = monthlyPayment(loan, p.rate, p.term);
-    const maxPayment = p.income * p.dsti - p.debts;
+    const P0 = p.priceToday * c.hpi[s] / c.hpi[aH];
+    const R0 = p.rentToday * c.rpi[s] / c.rpi[aR];
+    const S0 = money(p.savingsToday, s);
+    const price0 = assetPrice(H, c, p.asset, s);
+
+    // A: buy
+    const down = P0 * p.dp, fees = P0 * p.buyCost;
+    let loan = P0 - down, rateA = c.rate[s], payA = monthlyPayment(loan, rateA / 100, p.term * 12);
+    const A = { units: 0, debt: 0 }, B = { units: 0, debt: 0 };
+    const startCashA = S0 - down - fees;
     const res = {
-      upfront: upfront, loan: loan, payment: pm, maxPayment: maxPayment,
-      cashOk: p.savings >= upfront, paymentOk: pm <= maxPayment,
+      P0: P0, R0: R0, S0: S0, down: down, fees: fees, loan0: loan, rate0: rateA, pay0: payA,
+      income0: money(p.incomeToday, s), living0: money(p.livingToday, s),
+      cashOk: startCashA >= 0, start: s, end: e, rateChanges: [{ month: s, rate: rateA, payment: payA }],
     };
-    res.feasible = res.cashOk && res.paymentOk;
-
-    let value = p.price, rent = p.rent0, bal = loan;
-    let invBuy = p.savings - upfront, invRent = p.savings;
-    const mr = p.rate / 12;
-    const track = opts.track ? [{ year: 0, buy: value * (1 - p.sellCost) - bal + invBuy, rent: invRent, value: value, rent12: rent * 12, owner12: 0 }] : null;
-    let years = p.horizon, moved = false;
-
-    for (let t = 0; t < p.horizon; t++) {
-      // owner cash out this year: mortgage payments + upkeep; renter: rent
-      let paid = 0;
-      for (let m = 0; m < 12 && bal > 1e-9; m++) {
-        const interest = bal * mr;
-        const pay = Math.min(pm, bal + interest);
-        bal = bal + interest - pay;
-        paid += pay;
+    res.paymentOk = payA <= res.income0 * p.dsti;
+    // money in/out of the investment account; deficits become a 0% debt that is repaid first
+    const flow = function (acc, amount, price) {
+      if (amount >= 0) {
+        const repay = Math.min(acc.debt, amount);
+        acc.debt -= repay; acc.units += (amount - repay) / price;
+      } else {
+        const need = -amount, sell = Math.min(need, acc.units * price);
+        acc.units -= sell / price; acc.debt += need - sell;
       }
-      const owner = paid + p.ownerCost * value;
-      const renter = rent * 12;
-      const ri = rng ? p.invReturn + invVol * rng.normal() : p.invReturn;
-      const gh = rng ? p.houseGrowth + houseVol * rng.normal() : p.houseGrowth;
-      const gr = rng ? p.rentGrowth + 0.3 * (gh - p.houseGrowth) + rentVol * rng.normal() : p.rentGrowth;
+    };
+    flow(A, startCashA, price0);
+    flow(B, S0, price0);
 
-      // whoever pays less invests the difference (only the share they really would invest)
-      const diff = owner - renter;
-      invBuy *= 1 + ri; invRent *= 1 + ri;
-      if (diff > 0) invRent += diff * p.discipline * (1 + ri / 2);
-      else invBuy += -diff * p.discipline * (1 + ri / 2);
+    const ledger = opts.ledger ? [] : null;
+    const rec = function (i, k, inc, liv, payA_, own, rent, fA, fB) {
+      const pr = assetPrice(H, c, p.asset, i), V = P0 * c.hpi[i] / c.hpi[s];
+      ledger.push({ i: i, k: k, month: monthName(H, i), income: inc, living: liv, mortgage: payA_, owner: own, rent: rent,
+        flowA: fA, flowB: fB, price: pr, home: V, loan: loan, rate: rateA,
+        investA: A.units * pr, debtA: A.debt, investB: B.units * pr, debtB: B.debt,
+        wealthA: V * (1 - p.sellCost) - loan + A.units * pr - A.debt, wealthB: B.units * pr - B.debt });
+    };
+    if (ledger) rec(s, 0, 0, 0, 0, 0, 0, startCashA, S0);
 
-      value *= 1 + gh;
-      rent *= 1 + gr;
-      if (track) track.push({ year: t + 1, buy: value * (1 - p.sellCost) - bal + invBuy, rent: invRent, value: value, rent12: renter, owner12: owner });
-      // life happens: job change, family, relocation → owner has to sell now
-      if (rng && t + 1 < p.horizon && rng() < p.moveProb) { years = t + 1; moved = true; break; }
+    for (let k = 1; k <= n; k++) {
+      const i = s + k;
+      // new fixation period: the rate of the month it starts (previous month), new annuity for the rest
+      if (k > 1 && (k - 1) % (p.fixYears * 12) === 0 && loan > 0) {
+        rateA = c.rate[i - 1];
+        payA = monthlyPayment(loan, rateA / 100, p.term * 12 - (k - 1));
+        res.rateChanges.push({ month: i - 1, rate: rateA, payment: payA });
+      }
+      const inc = money(p.incomeToday, i), liv = money(p.livingToday, i);
+      let pay = 0;
+      if (loan > 0) {
+        const interest = loan * rateA / 100 / 12;
+        pay = Math.min(payA, loan + interest);
+        loan = loan + interest - pay;
+        if (loan < 1e-6) loan = 0;
+      }
+      const V = P0 * c.hpi[i] / c.hpi[s];
+      const own = V * p.ownerCost / 12;
+      const rent = R0 * c.rpi[i] / c.rpi[s];
+      const pr = assetPrice(H, c, p.asset, i);
+      const fA = inc - liv - pay - own, fB = inc - liv - rent;
+      flow(A, fA, pr); flow(B, fB, pr);
+      if (ledger) rec(i, k, inc, liv, pay, own, rent, fA, fB);
+      if (A.debt > 0 && res.debtMonthA == null) res.debtMonthA = i;
+      if (B.debt > 0 && res.debtMonthB == null) res.debtMonthB = i;
     }
-    res.years = years;
-    res.moved = moved;
-    res.netBuy = value * (1 - p.sellCost) - bal + invBuy;
-    res.netRent = invRent;
-    res.buyWins = res.feasible && res.netBuy > res.netRent;
-    res.track = track;
+    const prE = assetPrice(H, c, p.asset, e), VE = P0 * c.hpi[e] / c.hpi[s];
+    res.homeEnd = VE; res.sellFee = VE * p.sellCost; res.loanEnd = loan;
+    res.investA = A.units * prE; res.debtA = A.debt; res.investB = B.units * prE; res.debtB = B.debt;
+    res.wealthA = VE - res.sellFee - loan + res.investA - A.debt;
+    res.wealthB = res.investB - B.debt;
+    res.buyWins = res.wealthA > res.wealthB;
+    res.ledger = ledger;
     return res;
   }
 
-  function monteCarlo(p, n, seed) {
-    const rng = rngFrom(seed || 7);
-    let wins = 0;
-    const diffs = [];
-    for (let i = 0; i < n; i++) {
-      const r = simulate(p, { rng: rng });
-      if (r.buyWins) wins++;
-      diffs.push(r.netBuy - r.netRent);
-    }
-    diffs.sort(function (a, b) { return a - b; });
-    const q = function (x) { return diffs[Math.min(n - 1, Math.floor(x * n))]; };
-    return { pBuy: wins / n, p10: q(0.1), p50: q(0.5), p90: q(0.9), diffs: diffs };
-  }
-
-  /* ---------- 3. Network inputs ---------- */
+  /* ---------- 4. Network inputs ---------- */
+  const ASSETS = ["sp500", "realty", "ust10", "cash"];
   const FEATURES = [
-    { key: "ptr", label: "Price-to-rent ratio", unit: "years of rent", scale: 40, lo: 5, hi: 60 },
-    { key: "rate", label: "Mortgage interest rate", unit: "%", scale: 10, lo: 0.5, hi: 14, pct: true },
-    { key: "houseGrowth", label: "Expected home price growth", unit: "%/yr", scale: 10, lo: -2, hi: 12, pct: true },
-    { key: "invReturn", label: "Expected investment return", unit: "%/yr", scale: 10, lo: 2, hi: 14, pct: true },
-    { key: "cashRatio", label: "Savings ÷ cash needed to buy", unit: "×", scale: 3, lo: 1, hi: 3 },
-    { key: "payRatio", label: "Mortgage payment ÷ bank's limit", unit: "×", scale: 1, lo: 0, hi: 1 },
-    { key: "horizon", label: "Years you plan to stay", unit: "years", scale: 30, lo: 1, hi: 30 },
-    { key: "moveProb", label: "Yearly chance you must move", unit: "%", scale: 0.25, lo: 0, hi: 0.25, pct: true },
-    { key: "discipline", label: "Share of savings you'd really invest", unit: "%", scale: 1, lo: 0, hi: 1, pct: true },
-    { key: "dp", label: "Down payment", unit: "% of price", scale: 1, lo: 0.05, hi: 0.5, pct: true },
-    { key: "txCost", label: "Buying + selling costs", unit: "% of price", scale: 0.15, lo: 0.02, hi: 0.15, pct: true },
-    { key: "ownerCost", label: "Yearly upkeep + property tax", unit: "% of price", scale: 0.03, lo: 0.003, hi: 0.03, pct: true },
-    { key: "term", label: "Loan term", unit: "years", scale: 40, lo: 10, hi: 40 },
+    { key: "ptr", label: "Price-to-rent ratio at start", scale: 40 },
+    { key: "rate", label: "Mortgage rate at start", scale: 10, unit: "%" },
+    { key: "hpg5", label: "House prices, last 5 yrs", scale: 10, unit: "%/yr" },
+    { key: "rg5", label: "Rents, last 5 yrs", scale: 10, unit: "%/yr" },
+    { key: "infl", label: "Inflation, last year", scale: 10, unit: "%" },
+    { key: "years", label: "Years until you sell", scale: 20 },
+    { key: "dp", label: "Down payment", scale: 1, unit: "share" },
+    { key: "a_sp500", label: "Invest in S&P 500", scale: 1, flag: true },
+    { key: "a_realty", label: "Invest in Realty Income", scale: 1, flag: true },
+    { key: "a_ust10", label: "Invest in US bonds", scale: 1, flag: true },
+    { key: "a_cash", label: "Keep cash", scale: 1, flag: true },
   ];
-
-  function featuresOf(p) {
-    const loan = p.price * (1 - p.dp);
-    const pm = monthlyPayment(loan, p.rate, p.term);
-    const maxPay = Math.max(1e-9, p.income * p.dsti - p.debts);
+  // Market situation in country cc at month i, using today's price-to-rent ratio
+  // `ptrToday` moved back in time with the price and rent indexes.
+  function marketAt(H, cc, i, ptrToday) {
+    const c = H.countries[cc];
+    const aH = lastIdx(c.hpi), aR = lastIdx(c.rpi);
+    const hi = Math.min(i, aH), ri = Math.min(i, aR);
+    const g = function (sr, j) { return sr[j - 60] ? (Math.pow(sr[j] / sr[j - 60], 1 / 5) - 1) * 100 : null; };
+    let rt = null;
+    for (let j = i; j >= 0 && rt == null; j--) rt = c.rate[j];
     return {
-      ptr: p.price / (p.rent0 * 12),
-      rate: p.rate * 100,
-      houseGrowth: p.houseGrowth * 100,
-      invReturn: p.invReturn * 100,
-      cashRatio: Math.min(3, p.savings / (p.price * (p.dp + p.buyCost))),
-      payRatio: Math.min(2, pm / maxPay),
-      horizon: p.horizon,
-      moveProb: p.moveProb,
-      discipline: p.discipline,
-      dp: p.dp,
-      txCost: p.buyCost + p.sellCost,
-      ownerCost: p.ownerCost,
-      term: p.term,
+      ptr: ptrToday * (c.hpi[hi] / c.hpi[aH]) / (c.rpi[ri] / c.rpi[aR]),
+      rate: rt, hpg5: g(c.hpi, hi), rg5: g(c.rpi, ri),
+      infl: c.cpi[yearOf(H, i) - 1] != null ? c.cpi[yearOf(H, i) - 1] : c.cpi[yearOf(H, i) - 2],
     };
   }
-
   function encode(f) {
-    return FEATURES.map(function (d) { return f[d.key] / d.scale; });
+    return FEATURES.map(function (d) { return (f[d.key] == null ? 0 : f[d.key]) / d.scale; });
+  }
+  function featuresOf(market, years, dp, asset) {
+    const f = Object.assign({}, market, { years: years, dp: dp });
+    ASSETS.forEach(function (a) { f["a_" + a] = a === asset ? 1 : 0; });
+    return f;
   }
 
-  function outOfRange(f) {
-    return FEATURES.filter(function (d) { return f[d.key] < d.lo - 1e-9 || f[d.key] > d.hi + 1e-9; });
+  /* Training cases: every country × every January start × 5/10/15/20 years × 10/20/30% down
+     × each investment, run through the backtest above with standard costs. No random numbers:
+     the list is a fixed grid of real historical situations. */
+  function historicalCases(H, ptrByCountry) {
+    const out = [];
+    Object.keys(H.countries).sort().forEach(function (cc) {
+      if (!ptrByCountry[cc]) return;
+      [5, 10, 15, 20].forEach(function (years) {
+        ASSETS.forEach(function (asset) {
+          const r = usableRange(H, cc, asset);
+          for (let s = r[0]; s + years * 12 <= r[1]; s++) {
+            if (monthName(H, s).slice(5) !== "01" || s < 60) continue;
+            const m = marketAt(H, cc, s, ptrByCountry[cc]);
+            if (m.hpg5 == null || m.rg5 == null || m.rate == null || m.infl == null) continue;
+            [0.1, 0.2, 0.3].forEach(function (dp) {
+              const priceToday = 1, rentToday = 1 / ptrByCountry[cc] / 12;
+              const res = backtest(H, { cc: cc, asset: asset, start: s, years: years, priceToday: priceToday, rentToday: rentToday,
+                incomeToday: 0.05, livingToday: 0, savingsToday: 2, dp: dp, term: 30, fixYears: 5,
+                buyCost: 0.04, sellCost: 0.03, ownerCost: 0.012, dsti: 1 });
+              out.push({ cc: cc, start: s, years: years, asset: asset, dp: dp,
+                x: encode(featuresOf(m, years, dp, asset)), y: res.buyWins ? 1 : 0, diff: res.wealthA - res.wealthB });
+            });
+          }
+        });
+      });
+    });
+    return out;
   }
 
-  /* Random training case. Everything is a ratio, so price is fixed at 1 and
-     income/savings are chosen to hit the sampled ratios. Price-to-rent ratios
-     come from the real city data so the network sees realistic markets. */
-  function sampleCase(rng, data) {
-    const u = function (a, b) { return a + (b - a) * rng(); };
-    const ptrs = data.ptrs;
-    const ptr = Math.max(5, Math.min(60, ptrs[Math.floor(rng() * ptrs.length)] * u(0.8, 1.2)));
-    const dp = u(0.05, 0.5), buyCost = u(0.01, 0.08), sellCost = u(0.01, 0.07);
-    const rate = u(0.005, 0.14), term = Math.round(u(10, 40));
-    const houseGrowth = u(-0.02, 0.12);
-    const p = {
-      price: 1, rent0: 1 / (ptr * 12), dp: dp, rate: rate, term: term,
-      buyCost: buyCost, sellCost: sellCost, ownerCost: u(0.003, 0.03),
-      houseGrowth: houseGrowth, rentGrowth: houseGrowth + u(-0.01, 0.01),
-      invReturn: u(0.02, 0.14), horizon: Math.round(u(1, 30)),
-      moveProb: rng() < 0.3 ? u(0, 0.03) : u(0, 0.25), discipline: rng() < 0.3 ? 1 : u(0, 1),
-      dsti: 0.4, debts: 0,
-    };
-    // Only cases the bank would allow: the network judges whether buying pays off,
-    // the hard rules (cash and payment limit) are checked separately.
-    const cashRatio = Math.exp(u(0, Math.log(3)));
-    const payRatio = u(0.15, 1);
-    p.savings = cashRatio * (dp + buyCost);
-    p.income = monthlyPayment(1 - dp, rate, term) / payRatio / p.dsti;
-    return p;
-  }
-
+  /* ---------- 5. Neural network: 11 → 16 → 8 → 1, tanh hidden layers, sigmoid output ---------- */
   /* ---------- 4. Neural network: 13 → 16 → 8 → 1, tanh hidden layers, sigmoid output ---------- */
   function Network(sizes, seed) {
     const rng = rngFrom(seed || 1);
@@ -319,23 +365,12 @@
     });
   }
 
-  function makeTrainingSet(data, n, seed) {
-    const rng = rngFrom(seed);
-    const X = [], Y = [], P = [];
-    for (let i = 0; i < n; i++) {
-      const p = sampleCase(rng, data);
-      X.push(encode(featuresOf(p)));
-      Y.push(simulate(p, { rng: rng }).buyWins ? 1 : 0);
-      P.push(p);
-    }
-    return { X: X, Y: Y, P: P };
-  }
-
   root.RVB_MODEL = {
     rngFrom: rngFrom, distanceKm: distanceKm, weightAt: weightAt, estimateMarket: estimateMarket,
-    monthlyPayment: monthlyPayment, simulate: simulate, monteCarlo: monteCarlo,
-    FEATURES: FEATURES, featuresOf: featuresOf, encode: encode, outOfRange: outOfRange,
-    sampleCase: sampleCase, makeTrainingSet: makeTrainingSet, Network: Network, attribution: attribution,
+    monthName: monthName, yearOf: yearOf, indexOf: indexOf, lastIdx: lastIdx, firstIdx: firstIdx,
+    assetPrice: assetPrice, usableRange: usableRange, priceLevel: priceLevel, monthlyPayment: monthlyPayment,
+    backtest: backtest, ASSETS: ASSETS, FEATURES: FEATURES, marketAt: marketAt, encode: encode, featuresOf: featuresOf,
+    historicalCases: historicalCases, Network: Network, attribution: attribution,
   };
   if (typeof module !== "undefined") module.exports = root.RVB_MODEL;
 })(typeof window !== "undefined" ? window : globalThis);

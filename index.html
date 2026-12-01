@@ -138,18 +138,41 @@ table.dt td{vertical-align:top;padding:8px 6px}
 table.dt th{line-height:1.3}
 table.dt a{word-break:break-word}
 ol.method{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;max-width:84ch}
+.method-body .mh4{font:600 15px/1.3 var(--sans);margin:6px 0 0}
+ol.method p,ul.method p{margin:6px 0 0}
+ul.method{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:84ch}
+ul.method ul{margin:6px 0 0;padding-left:18px}
 ol.method ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 ul.refs{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 ul.refs a{word-break:break-all}
 code{font:13px var(--mono);background:var(--sunk);padding:1px 4px;border-radius:4px}
 footer{color:var(--muted);font-size:13px;max-width:80ch}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.scen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media (max-width:760px){.scen{grid-template-columns:minmax(0,1fr)}}
+.scen > div{border-top:3px solid var(--line);padding-top:12px;min-width:0}
+.scen .a{border-top-color:var(--buy)} .scen .b{border-top-color:var(--rent)}
+.big{font:700 clamp(26px,3.6vw,36px)/1.1 var(--display);font-variant-numeric:tabular-nums}
+.big.a{color:var(--buy)} .big.b{color:var(--rent)}
+.rules{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.rules b{font-weight:600}
+.advice{margin-top:18px;padding:14px 16px;border-radius:8px;background:var(--sunk);display:flex;flex-direction:column;gap:6px}
+.ledger{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.ledger table{font-size:12px;min-width:1100px}
+.ledger th{position:sticky;top:0;background:var(--surface);z-index:1}
+.ledger td{font-family:var(--mono);text-align:right;white-space:nowrap}
+.ledger td:first-child{text-align:left}
+.ledger tr.yr td{border-top:2px solid var(--line)}
+.ledger .ga{color:var(--buy)} .ledger .gb{color:var(--rent)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.cm{border-collapse:collapse;font-size:13px;width:auto}
+.cm td,.cm th{border:1px solid var(--line);padding:6px 10px;text-align:right}
 </style>
 
 <div class="wrap">
   <header>
     <h1>Rent or Buy Advisor</h1>
-    <p>Pick a place on the map and enter your finances. Local market data (weighted by distance) feeds a financial simulator, and a small neural network trained on 60,000 simulated futures tells you which choice is more likely to leave you richer.</p>
+    <p>Two exact plans run month by month on real historical data. <b>Scenario A</b>: buy a home with a mortgage. <b>Scenario B</b>: rent the same home and invest. No random numbers are used, so anyone who follows the written rules with the same data and start year gets the same amount, to the cent.</p>
   </header>
 
   <div class="app">
@@ -163,22 +186,36 @@ footer{color:var(--muted);font-size:13px;max-width:80ch}
             <datalist id="cities"></datalist>
           </div>
           <div class="field">
-            <label for="radius">Local influence radius: <b id="radius-out" class="num"></b></label>
+            <label for="radius">Local influence radius for today's prices: <b id="radius-out" class="num"></b></label>
             <input id="radius" type="range" min="50" max="3000" step="25" value="300">
-            <p class="hint">A city this far away counts half as much as data at your spot; at twice the distance, one sixteenth. A small share of weight is spread over the whole world, so places without local data still get an estimate.</p>
           </div>
+          <p class="hint" id="country-note"></p>
         </div>
 
         <div class="group">
-          <div class="label">Your money</div>
+          <div class="label">Period</div>
           <div class="row2">
-            <div class="field"><label for="income">Net income / month</label><div class="inp"><input id="income" type="number" min="0" step="100" value="2600"><span>€</span></div></div>
-            <div class="field"><label for="savings">Savings</label><div class="inp"><input id="savings" type="number" min="0" step="1000" value="65000"><span>€</span></div></div>
+            <div class="field"><label for="startYear">Start year (XY)</label><div class="inp"><select id="startYear"></select></div></div>
+            <div class="field"><label for="years">Length</label><div class="inp"><select id="years"></select></div></div>
+          </div>
+          <div class="field"><label for="asset">Where spare money is invested (both scenarios)</label><div class="inp"><select id="asset">
+            <option value="sp500">S&amp;P 500 index (dividends reinvested)</option>
+            <option value="realty">Realty Income REIT (NYSE: O)</option>
+            <option value="ust10">US 10-year Treasury bonds</option>
+            <option value="cash">Cash, 0% interest</option></select></div></div>
+        </div>
+
+        <div class="group">
+          <div class="label">Your money, in today's euros</div>
+          <div class="row2">
+            <div class="field"><label for="income">Net income / month</label><div class="inp"><input id="income" type="number" min="0" step="50" value="2000"><span>€</span></div></div>
+            <div class="field"><label for="living">Living costs / month</label><div class="inp"><input id="living" type="number" min="0" step="50" value="900"><span>€</span></div></div>
           </div>
           <div class="row2">
-            <div class="field"><label for="debts">Other loan payments</label><div class="inp"><input id="debts" type="number" min="0" step="50" value="0"><span>€/mo</span></div></div>
+            <div class="field"><label for="savings">Savings at start</label><div class="inp"><input id="savings" type="number" min="0" step="1000" value="45000"><span>€</span></div></div>
             <div class="field"><label for="dsti">Bank payment limit</label><div class="inp"><input id="dsti" type="number" min="10" max="70" step="1" value="40"><span>% inc.</span></div></div>
           </div>
+          <p class="hint">Living costs = everything except housing (food, energy, transport…), the same in both scenarios. All three amounts are moved back to the start year with the country's inflation and rise every January by the previous year's inflation.</p>
         </div>
 
         <div class="group">
@@ -188,66 +225,70 @@ footer{color:var(--muted);font-size:13px;max-width:80ch}
             <div class="field"><label for="area">Location</label><div class="inp"><select id="area"><option value="c">City centre</option><option value="o" selected>Outside centre</option></select></div></div>
           </div>
           <div class="row2">
-            <div class="field"><label for="price">Price (blank = local data)</label><div class="inp"><input id="price" type="number" min="0" step="1000"><span>€</span></div></div>
-            <div class="field"><label for="rent">Rent (blank = local data)</label><div class="inp"><input id="rent" type="number" min="0" step="10"><span>€/mo</span></div></div>
+            <div class="field"><label for="price">Price today (blank = data)</label><div class="inp"><input id="price" type="number" min="0" step="1000"><span>€</span></div></div>
+            <div class="field"><label for="rent">Rent today (blank = data)</label><div class="inp"><input id="rent" type="number" min="0" step="10"><span>€/mo</span></div></div>
           </div>
         </div>
 
         <div class="group">
-          <div class="label">Your plans</div>
-          <div class="row2">
-            <div class="field"><label for="horizon">Years you'd stay</label><div class="inp"><input id="horizon" type="number" min="1" max="30" step="1" value="10"><span>yrs</span></div></div>
-            <div class="field"><label for="stability">Job and life</label><div class="inp"><select id="stability">
-              <option value="0.02">Very settled</option><option value="0.05" selected>Fairly settled</option><option value="0.10">Might move</option><option value="0.20">Likely to move</option></select></div></div>
-          </div>
-          <div class="field">
-            <label for="discipline">If renting is cheaper, how much of the difference would you really invest? <b id="discipline-out" class="num"></b></label>
-            <input id="discipline" type="range" min="0" max="100" step="5" value="70">
-          </div>
-        </div>
-
-        <div class="group">
-          <div class="label">Mortgage</div>
+          <div class="label">Mortgage and costs</div>
           <div class="row2">
             <div class="field"><label for="dp">Down payment</label><div class="inp"><input id="dp" type="number" min="0" max="100" step="1" value="20"><span>%</span></div></div>
             <div class="field"><label for="term">Term</label><div class="inp"><input id="term" type="number" min="5" max="40" step="1" value="30"><span>yrs</span></div></div>
           </div>
-          <div class="field"><label for="rate">Interest rate (blank = local data)</label><div class="inp"><input id="rate" type="number" min="0" max="60" step="0.05"><span>%</span></div></div>
-        </div>
-
-        <div class="group">
-          <details>
-            <summary>Costs and expected returns</summary>
-            <div class="group">
-              <div class="row2">
-                <div class="field"><label for="buyCost">Buying costs</label><div class="inp"><input id="buyCost" type="number" min="0" max="20" step="0.5" value="4"><span>%</span></div></div>
-                <div class="field"><label for="sellCost">Selling costs</label><div class="inp"><input id="sellCost" type="number" min="0" max="15" step="0.5" value="3"><span>%</span></div></div>
-              </div>
-              <div class="field"><label for="ownerCost">Upkeep + property tax + insurance / year</label><div class="inp"><input id="ownerCost" type="number" min="0" max="5" step="0.1" value="1.2"><span>% of value</span></div></div>
-              <div class="row2">
-                <div class="field"><label for="houseGrowth">Home price growth</label><div class="inp"><input id="houseGrowth" type="number" step="0.1"><span>%/yr</span></div></div>
-                <div class="field"><label for="invReturn">Investment return</label><div class="inp"><input id="invReturn" type="number" step="0.1"><span>%/yr</span></div></div>
-              </div>
-              <p class="hint">Blank growth = half the local 10-year house price trend + half local inflation (booms fade). Blank return = local inflation + 4 points. Rents grow with home prices.</p>
-            </div>
-          </details>
+          <div class="row2">
+            <div class="field"><label for="fixYears">Rate fixed for</label><div class="inp"><input id="fixYears" type="number" min="1" max="30" step="1" value="5"><span>yrs</span></div></div>
+            <div class="field"><label for="ownerCost">Upkeep + tax</label><div class="inp"><input id="ownerCost" type="number" min="0" max="5" step="0.1" value="1.2"><span>%/yr</span></div></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="buyCost">Buying costs</label><div class="inp"><input id="buyCost" type="number" min="0" max="20" step="0.5" value="4"><span>%</span></div></div>
+            <div class="field"><label for="sellCost">Selling costs</label><div class="inp"><input id="sellCost" type="number" min="0" max="15" step="0.5" value="3"><span>%</span></div></div>
+          </div>
         </div>
       </form>
     </aside>
 
     <main>
-      <section class="panel" aria-labelledby="verdict-h">
-        <div class="verdict">
-          <div>
-            <div class="label" id="verdict-h">Recommendation for <span id="v-place"></span></div>
-            <div class="answer" id="v-answer">…</div>
-            <p id="v-text" style="margin:0 0 14px"></p>
-            <div class="meter" aria-hidden="true"><i id="v-mark-nn" title="Neural network"></i></div>
-            <div class="meter-scale"><span>Rent is better</span><span id="v-pct" class="num"></span><span>Buy is better</span></div>
-            <div class="chips" id="v-chips"></div>
-          </div>
-          <dl class="kv" id="v-kv"></dl>
+      <section class="panel" aria-labelledby="res-h">
+        <div class="label" id="res-h">Historical result · <span id="r-where"></span></div>
+        <p id="r-text" style="margin:8px 0 16px;font-size:16px"></p>
+        <div class="scen">
+          <div class="a"><div class="label">Scenario A · buy</div><div class="big a" id="r-a">…</div><dl class="kv" id="r-akv" style="margin-top:10px"></dl></div>
+          <div class="b"><div class="label">Scenario B · rent and invest</div><div class="big b" id="r-b">…</div><dl class="kv" id="r-bkv" style="margin-top:10px"></dl></div>
         </div>
+        <div class="chips" id="r-chips"></div>
+        <div class="advice">
+          <div class="label">What I would advise today</div>
+          <p style="margin:0" id="advice-text">The network is training on historical cases…</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="rules-h">
+        <h2 id="rules-h">The rules: where every euro goes</h2>
+        <p class="sub">Follow these steps with the data listed under Data and method and you get exactly the amounts above. The monthly table further down shows every step.</p>
+        <div class="scen">
+          <div class="a"><h3 style="margin-bottom:8px">Scenario A · buy</h3><ol class="rules" id="rules-a"></ol></div>
+          <div class="b"><h3 style="margin-bottom:8px">Scenario B · rent and invest</h3><ol class="rules" id="rules-b"></ol></div>
+        </div>
+        <h3 style="margin:18px 0 8px">Rules for both scenarios</h3>
+        <ol class="rules" id="rules-common"></ol>
+      </section>
+
+      <section class="panel" aria-labelledby="hist-h">
+        <h2 id="hist-h">Your wealth, month by month</h2>
+        <p class="sub" id="hist-sub"></p>
+        <div class="key"><span><b style="background:var(--buy)"></b>A: home after selling costs − loan + investments</span><span><b style="background:var(--rent)"></b>B: investments</span></div>
+        <svg id="wealth" class="chart" viewBox="0 0 760 280" role="img" aria-label="Net worth over time, buy vs rent"></svg>
+        <h3 style="margin:18px 0 6px">Every start year in history, same settings</h3>
+        <p class="sub" id="years-sub" style="margin-bottom:8px"></p>
+        <svg id="byyear" class="chart" viewBox="0 0 760 220" role="img" aria-label="Buy minus rent for each start year"></svg>
+      </section>
+
+      <section class="panel" aria-labelledby="ledger-h">
+        <h2 id="ledger-h">Monthly table</h2>
+        <p class="sub">Every month of both scenarios. Positive "to investments" means money put in; negative means money taken out. Amounts are in the money of that month.</p>
+        <div class="toolbar"><button type="button" class="btn" id="ledger-mode">Show every month</button><button type="button" class="btn" id="csv">Download CSV</button><span class="hint" id="csv-note"></span></div>
+        <div class="ledger"><table><thead><tr><th>Month</th><th>Income</th><th>Living</th><th class="ga">A: mortgage</th><th class="ga">A: upkeep</th><th class="ga">A: to investments</th><th class="ga">A: loan left</th><th class="ga">A: home value</th><th class="ga">A: wealth</th><th class="gb">B: rent</th><th class="gb">B: to investments</th><th class="gb">B: wealth</th><th>Rate</th></tr></thead><tbody id="ledger"></tbody></table></div>
       </section>
 
       <section class="panel" aria-labelledby="place-h">
@@ -270,88 +311,82 @@ footer{color:var(--muted);font-size:13px;max-width:80ch}
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="future-h">
-        <h2 id="future-h">Your wealth if things go as expected</h2>
-        <p class="sub" id="future-sub"></p>
-        <div class="key"><span><b style="background:var(--buy)"></b>Buy: home equity after selling costs + investments</span><span><b style="background:var(--rent)"></b>Rent: investments</span></div>
-        <svg id="wealth" class="chart" viewBox="0 0 760 280" role="img" aria-label="Net worth over time, buy vs rent"></svg>
-        <h3 style="margin:18px 0 6px">2,000 random futures</h3>
-        <p class="sub" id="mc-sub" style="margin-bottom:8px"></p>
-        <svg id="hist" class="chart" viewBox="0 0 760 170" role="img" aria-label="Distribution of buy minus rent outcomes"></svg>
-      </section>
 
       <section class="panel" aria-labelledby="net-h">
-        <h2 id="net-h">Inside the neural network</h2>
-        <p class="sub">13 numbers about you and your place go in on the left. Each line is a learned weight. Its colour shows where your signal on that line pushes the answer (blue towards buying, amber towards renting) and its thickness how much. Darker circles fire more strongly. Hover anything for details.</p>
-        <div class="status"><span id="train-text">Starting…</span><div class="progress"><i id="train-bar"></i></div><button type="button" class="btn" id="retrain">Retrain with new random futures</button></div>
-        <div class="netwrap"><svg id="net" viewBox="0 0 900 440" role="img" aria-label="Neural network diagram"></svg></div>
+        <h2 id="net-h">Neural network: advice for today</h2>
+        <p class="sub">History answers "what was better from year XY". For today, a small network learns from every historical case in 39 countries what the starting situation (price-to-rent ratio, mortgage rate, recent price and rent growth, inflation, length, down payment, investment) said about the result, then reads today's situation. Lines show your signal: blue pushes towards buying, amber towards renting.</p>
+        <div class="status"><span id="train-text">Starting…</span><div class="progress"><i id="train-bar"></i></div></div>
+        <div class="netwrap"><svg id="net" viewBox="0 0 900 400" role="img" aria-label="Neural network diagram"></svg></div>
         <div style="margin-top:18px">
-          <h3>What moves your answer</h3>
-          <p class="hint" style="margin:4px 0 8px">Percentage points your answer moves because of each input, compared with a typical case from the training data. Blue pushes towards buying, amber towards renting.</p>
-          <svg id="attr" class="chart" viewBox="0 0 760 320" role="img" aria-label="Input importance"></svg>
+          <h3>What moves today's advice</h3>
+          <p class="hint" style="margin:4px 0 8px">Percentage points the advice moves because of each input, compared with an average historical case.</p>
+          <svg id="attr" class="chart" viewBox="0 0 760 290" role="img" aria-label="Input importance"></svg>
         </div>
         <div class="grid2">
           <div>
             <h3>Training</h3>
-            <p class="hint" style="margin:4px 0 8px">Loss (cross-entropy) falls as the network learns from simulated futures.</p>
+            <p class="hint" style="margin:4px 0 8px">Loss (cross-entropy) while learning from historical cases.</p>
             <svg id="loss" class="chart" viewBox="0 0 380 150" role="img" aria-label="Training loss"></svg>
           </div>
           <div>
-            <h3>Check against the full simulation</h3>
-            <p class="hint" style="margin:4px 0 8px" id="val-text">300 new cases the network never saw: network answer vs share of 300 simulated futures where buying won.</p>
-            <svg id="calib" class="chart" viewBox="0 0 380 190" role="img" aria-label="Network vs simulation"></svg>
+            <h3>Test on countries it never saw</h3>
+            <p class="hint" style="margin:4px 0 8px" id="val-text"></p>
+            <div class="tablewrap" id="val-table"></div>
           </div>
         </div>
-      </section>
-
-      <section class="panel" aria-labelledby="how-h">
-        <h2 id="how-h">How it works</h2>
-        <p class="sub">Five steps, run in your browser every time you change something. The full details, with formulas, are under Data and method below.</p>
-        <ol class="steps">
-          <li><div><b>Locate</b>Every city's data gets weight 2<sup>−(distance ÷ radius)²</sup> + 0.002 ÷ (1 + (distance ÷ radius)²). Your spot counts fully, the radius half, the rest of the world a little.</div></li>
-          <li><div><b>Estimate the market</b>Weighted averages give price per m², price-to-rent ratio, mortgage rate, inflation and the 10-year house price trend.</div></li>
-          <li><div><b>Simulate</b>Year by year: mortgage, upkeep and rent are paid; whoever pays less invests the difference; homes, rents and markets move randomly; life can force a move.</div></li>
-          <li><div><b>Train</b>60,000 random people in random markets (all allowed to borrow) are simulated once each. The network learns which inputs lead to buying coming out ahead.</div></li>
-          <li><div><b>Decide</b>First the bank's hard rules: enough cash and a payment under the limit. Then your 13 inputs go through the network, which outputs the probability that buying leaves you with more wealth than renting.</div></li>
-        </ol>
-        <div class="prose" style="margin-top:18px">
-          <p><b>Why a neural network if there is a simulator?</b> The simulator needs thousands of runs to give a probability; the trained network gives it instantly and shows which inputs matter. The calibration chart above checks it against the simulator so you can see how much to trust it.</p>
-          <p><b>What it does not know:</b> how much you value stability, renovating, or a garden; rent control; tax rules in your country; and whether the past 10 years of prices will repeat. Treat the result as a careful estimate, not a promise. It is not financial advice.</p>
-        </div>
-      </section>
-
-      <section class="panel" aria-labelledby="research-h">
-        <h2 id="research-h">What decides rent vs buy</h2>
-        <p class="sub">The evidence in short, with the numbers for your place.</p>
-        <div class="facts" id="facts"></div>
       </section>
 
       <section class="panel" aria-labelledby="src-h">
         <h2 id="src-h">Data and method</h2>
-        <p class="sub">Every source with its link and date, what was left out and why, and exactly how the answer is worked out.</p>
-        <div class="method-body">
-<h3 class="mh">Data used</h3>
-<p>All data was downloaded on <b>12 November 2026</b>. &quot;Data period&quot; is the time the numbers describe.</p>
-<div class="tablewrap"><table class="dt"><thead><tr><th>#</th><th>Data</th><th>What it tells the tool</th><th>Source (link)</th><th>Data period</th></tr></thead><tbody><tr><td>1</td><td>Price-to-rent ratio, centre and outside centre (by city)</td><td>How many years of rent it takes to pay for a home. Used to estimate the rent for the home you enter.</td><td><a href='https://www.numbeo.com/property-investment/rankings.jsp' target='_blank' rel='noopener'>Numbeo – Property Prices Index</a></td><td>2026 Mid-Year index</td></tr><tr><td>2</td><td>Price-to-income ratio, gross rental yield, mortgage as % of income (by city)</td><td>Affordability context, shown on the page.</td><td><a href='https://www.numbeo.com/property-investment/rankings.jsp' target='_blank' rel='noopener'>Numbeo – Property Prices Index</a></td><td>2026 Mid-Year index</td></tr><tr><td>3</td><td>Price per m² to buy an apartment, city centre (EUR)</td><td>Home price = price per m² × size.</td><td><a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=100' target='_blank' rel='noopener'>Numbeo – item 100</a></td><td>current values on 12 Nov 2026</td></tr><tr><td>4</td><td>Price per m² to buy an apartment, outside centre (EUR)</td><td>Same, for homes outside the centre.</td><td><a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=101' target='_blank' rel='noopener'>Numbeo – item 101</a></td><td>current values on 12 Nov 2026</td></tr><tr><td>5</td><td>Rent, 1-bedroom apartment in city centre (EUR/month)</td><td>Reference rent shown next to the estimate.</td><td><a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=26' target='_blank' rel='noopener'>Numbeo – item 26</a></td><td>current values on 12 Nov 2026</td></tr><tr><td>6</td><td>Rent, 3-bedroom apartment in city centre (EUR/month)</td><td>Reference rent shown next to the estimate.</td><td><a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=28' target='_blank' rel='noopener'>Numbeo – item 28</a></td><td>current values on 12 Nov 2026</td></tr><tr><td>7</td><td>Interest rate on new loans for house purchase (euro-area countries)</td><td>Mortgage rate.</td><td><a href='https://data.ecb.europa.eu/data/datasets/MIR' target='_blank' rel='noopener'>ECB Data Portal – MFI interest rates (MIR)</a>, <a href='https://data-api.ecb.europa.eu/service/data/MIR/M..B.A2C.A.R.A.2250.EUR.N?format=csvdata&amp;lastNObservations=1' target='_blank' rel='noopener'>download used</a></td><td>September 2026</td></tr><tr><td>8</td><td>30-year fixed mortgage rate (United States)</td><td>Mortgage rate for the US.</td><td><a href='https://fred.stlouisfed.org/series/MORTGAGE30US' target='_blank' rel='noopener'>FRED – MORTGAGE30US</a></td><td>week of 5 November 2026 (7.18%)</td></tr><tr><td>9</td><td>Bank lending interest rate (other countries)</td><td>Fallback mortgage rate where 7 and 8 have no data. This is a general lending rate, so treat it as a rough guide.</td><td><a href='https://data.worldbank.org/indicator/FR.INR.LEND' target='_blank' rel='noopener'>World Bank – FR.INR.LEND</a></td><td>latest year per country: 2025 (75 countries), 2024 (16), 2023 (3), 2022 (6)</td></tr><tr><td>10</td><td>Consumer price inflation (annual %)</td><td>Average 2015–2024 per country. Used for expected price growth and investment return.</td><td><a href='https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG' target='_blank' rel='noopener'>World Bank – FP.CPI.TOTL.ZG</a></td><td>2015–2024</td></tr><tr><td>11</td><td>Residential property prices, nominal index</td><td>Average yearly house-price growth from 2015-Q1 to the latest quarter.</td><td><a href='https://data.bis.org/topics/RPP' target='_blank' rel='noopener'>BIS – Residential property prices</a>, <a href='https://stats.bis.org/api/v2/data/dataflow/BIS/WS_SPP/1.0/Q..N.628?format=csv&amp;startPeriod=2014-Q1' target='_blank' rel='noopener'>download used</a></td><td>2015-Q1 to 2026-Q2 (51 countries), 2026-Q1 (9), 2025-Q4 (1)</td></tr><tr><td>12</td><td>City coordinates</td><td>Puts each Numbeo city on the map so distances can be measured.</td><td><a href='https://download.geonames.org/export/dump/cities15000.zip' target='_blank' rel='noopener'>GeoNames cities15000</a>, <a href='https://download.geonames.org/export/dump/countryInfo.txt' target='_blank' rel='noopener'>country info</a> (CC BY 4.0)</td><td>snapshot of 12 Nov 2026</td></tr><tr><td>13</td><td>Country outlines</td><td>Map drawing only.</td><td><a href='https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json' target='_blank' rel='noopener'>world-atlas 2.0.2 (Natural Earth 1:50m)</a></td><td>2.0.2 release</td></tr></tbody></table></div>
-<p>Numbeo data is crowd-sourced (submitted by visitors). It is good for comparing cities, but a single flat can differ a lot. ECB, FRED, World Bank and BIS figures are official national statistics.</p>
-<p>Research behind the method:</p>
-<ul class="refs"><li>Ben Felix (PWL Capital, 2019), renting vs owning and the 5% rule: <a href='https://pwlcapital.com/?p=4924' target='_blank' rel='noopener'>https://pwlcapital.com/?p=4924</a></li><li>Eichholtz (1997), A Long Run House Price Index: The Herengracht Index, 1628–1973: <a href='https://ideas.repec.org/a/bla/reesec/v25y1997i2p175-192.html' target='_blank' rel='noopener'>https://ideas.repec.org/a/bla/reesec/v25y1997i2p175-192.html</a></li><li>Jordà, Knoll, Kuvshinov, Schularick, Taylor (2017), The Rate of Return on Everything, 1870–2015: <a href='https://www.nber.org/papers/w24112' target='_blank' rel='noopener'>https://www.nber.org/papers/w24112</a></li></ul>
-<h3 class="mh">What is not used, and why</h3>
-<div class="tablewrap"><table class="dt"><thead><tr><th>Cost</th><th>Used?</th><th>Why</th></tr></thead><tbody><tr><td>Electricity, gas, heating, water, waste</td><td>No</td><td>You pay them whether you rent or own the same flat, so they cancel out of the comparison. Numbeo's utilities table is also access-restricted, so no open per-city data was available.</td></tr><tr><td>Internet, phone, furniture, moving</td><td>No</td><td>Same for renters and owners.</td></tr><tr><td>Home insurance, building fund / repairs, property tax</td><td>Yes, as one number</td><td>&quot;Upkeep + property tax + insurance&quot;, default 1.2% of the home value per year. Only owners pay these. Change it to your real figure.</td></tr><tr><td>Buying costs (tax, notary, bank fees, agent)</td><td>Yes</td><td>Default 4% of the price, editable.</td></tr><tr><td>Selling costs (agent, fees)</td><td>Yes</td><td>Default 3% of the price, editable.</td></tr><tr><td>Rent deposit, tax relief on mortgage interest, rent control, capital-gains tax</td><td>No</td><td>They depend on your country's rules. Adjust the costs or rates to include them.</td></tr></tbody></table></div>
-<h3 class="mh">How the decision is made</h3>
-<ol class="method"><li><b>Pick a place.</b> You type a city or click on the map.</li><li><b>Weight the data by distance.</b> Each city gets the weight <code>2^-(d/R)² + 0.002 / (1 + (d/R)²)</code>, where <code>d</code> is its distance from your place and <code>R</code> is the radius you choose (default 300 km). Data at your spot counts fully, at <code>R</code> half, at <code>2R</code> one sixteenth. The small second term spreads a little weight over every city in the world, so places without local data still get an estimate. Country figures (mortgage rate, inflation, house-price growth) are attached to each city in that country and weighted the same way.</li><li><b>Estimate your home.</b><ul><li>Price = local price per m² (centre or outside) × size.</li><li>Rent = price ÷ local price-to-rent ratio ÷ 12.</li><li>Mortgage rate = weighted local rate.</li><li>Expected house-price growth = ½ × local yearly growth since 2015 + ½ × local inflation. Booms usually fade; the Herengracht index shows real house prices grew slowly over centuries.</li><li>Rent grows at the same rate as house prices.</li><li>Expected investment return = local inflation + 4 points.</li><li>You can overwrite every one of these.</li></ul></li><li><b>Check the bank's rules.</b> You need savings of at least down payment + buying costs, and the monthly payment must be under the bank's limit (default 40% of net income minus other loan payments). If either fails, the answer is &quot;Rent for now&quot;.</li><li><b>Simulate year by year.</b><ul><li>The owner pays the mortgage plus upkeep; the renter pays rent.</li><li>Whoever pays less invests the difference, but only the share you say you really would invest.</li><li>At the end the owner sells, paying selling costs. Wealth is compared: owner = home value − selling costs − remaining loan + investments; renter = investments.</li><li>2,000 random futures are run. Home prices vary ±7% a year, investment returns ±15%, rents follow home prices with a little noise, and each year there is a chance (from &quot;Job and life&quot;) that you must move and sell early.</li></ul></li><li><b>Neural network.</b><ul><li>Training: 60,000 random people in random markets are generated. Their price-to-rent ratios come from the real city data, and all of them are allowed to borrow. Each is simulated once, and the label is whether buying ended richer.</li><li>The network (13 inputs → 16 → 8 → 1, tanh hidden layers, sigmoid output, Adam optimiser, 12 passes) learns to output the probability that buying wins.</li><li>It is checked on 300 new cases against 300 simulated futures each: it lands on the same side of 50% about 93% of the time, with an average gap of about 6 percentage points.</li></ul></li><li><b>Answer.</b> Buy if the network gives buying 50% or more and the bank's rules pass, otherwise rent. The page shows the network's probability, the simulation's probability, the break-even year and which inputs moved the answer most.</li></ol>
-<p>This is an estimate, not financial advice.</p>
+        <p class="sub">Every source with its link and date, and exactly how the numbers are worked out.</p>
+        <div class="method-body" id="method">
+<h3 class='mh'>The two scenarios: exact rules</h3>
+<p>The page fills these rules in with your numbers. In general form:</p>
+<p><b>Rules for both scenarios</b></p>
+<ol class='method'><li><b>Country and months.</b> Use the history of the country of your place. Month 0 is January of the start year XY, or the first month with data in that year. The last month is month 0 + 12 × length.</li><li><b>Income and living costs.</b> You enter them in today's euros. They are converted to the country's currency at today's exchange rate, then moved back to the start year with the country's inflation (World Bank). Every January both rise by the previous year's inflation. Living costs are everything except housing (food, electricity, gas, heating, water, transport…), the same in both scenarios.</li><li><b>Each month, in this order:</b><ul><li>income comes in;</li><li>living costs go out;</li><li>housing costs go out (A: mortgage payment + upkeep; B: rent);</li><li>everything left goes into the chosen investment.</li></ul><p>If the month ends below zero, investments are sold to cover it. If nothing is left to sell, the shortfall becomes a 0% debt, repaid first from later months.</p></li><li><b>Investments.</b> Buy and sell at that month's closing value in US dollars, converted at that month's average exchange rate (ECB). Choices:<ul><li>S&amp;P 500 total return (dividends reinvested);</li><li>Realty Income (NYSE: O), dividends reinvested;</li><li>US 10-year Treasury bonds;</li><li>cash at 0%.</li></ul><p>No other fees or taxes.</p></li></ol>
+<p><b>Scenario A: buy</b></p>
+<ol class='method'><li><b>Month 0: buy the home.</b> Price = today's price of the home × house price index in month 0 ÷ house price index in its latest month.</li><li><b>Pay from savings.</b> Savings are today's savings moved back to the start year. Pay the down payment (default 20%) and buying costs (default 4%). Invest the rest.</li><li><b>Borrow the remaining price.</b> Term: default 30 years. Rate: the mortgage rate of month 0, fixed for 5 years (default).<ul><li>Monthly payment = annuity: loan × r ÷ (1 − (1 + r)^−months), with r = yearly rate ÷ 12.</li><li>Each month, interest = loan left × r. The rest of the payment repays the loan.</li></ul></li><li><b>Every 5 years: new rate.</b> The rate is reset to the mortgage rate of that month, and the payment is recalculated for the loan left and the months left.</li><li><b>Every month:</b> pay the mortgage payment, plus upkeep and property tax.<ul><li>Upkeep + property tax = 1.2% a year (default) of the home's current value ÷ 12.</li><li>Current value = price at month 0 × house price index this month ÷ house price index in month 0.</li></ul></li><li><b>Last month: sell.</b> Final amount A = home value − selling costs (default 3%) − loan left + investments − debt.</li></ol>
+<p><b>Scenario B: rent and invest</b></p>
+<ol class='method'><li><b>Month 0: rent the same home.</b> Rent = today's rent for the home × rent index in month 0 ÷ rent index in its latest month.</li><li><b>Invest all savings.</b></li><li><b>Every month:</b> pay rent = rent in month 0 × rent index this month ÷ rent index in month 0.</li><li><b>Last month.</b> Final amount B = investments − debt.</li></ol>
+<p><b>Today's price and rent of the home</b></p>
+<ul class='method'><li>Today's price = local price per m² × size.</li><li>Today's rent = price ÷ local price-to-rent ratio ÷ 12.</li><li>Local values come from Numbeo cities, weighted by distance to your place: weight = 2^−(d/R)² + 0.002 ÷ (1 + (d/R)²), where d is the city's distance from your place and R is the radius (default 300 km).</li><li>Both are rounded to the cent and can be typed in instead.</li></ul>
+<p><b>Which country's history</b></p>
+<ul class='method'><li>The country of the nearest Numbeo city that has history. If your place's country has no history, the nearest country with history is used, and the page says so.</li><li>Everything is computed in that country's currency.</li><li>Before a country adopted the euro, its old currency is converted at the official fixed rate (e.g. 30.126 SKK per €). Before 1999, the euro is approximated by the Deutsche Mark.</li></ul>
+<h3 class='mh'>What I would advise today (neural network)</h3>
+<ul class='method'><li><b>Training cases</b> (a fixed grid, no random sampling):<ul><li>every country;</li><li>every January start month with 5 years of earlier data;</li><li>lengths of 5, 10, 15 and 20 years;</li><li>down payments of 10, 20 and 30%;</li><li>each of the 4 investments;</li><li>each run through the backtest above with the default costs.</li></ul><p>That gives 23,508 real historical cases. The label is 1 if A ended richer than B.</p></li><li><b>Inputs (11):</b> price-to-rent ratio at the start, mortgage rate at the start, house price growth and rent growth over the previous 5 years, last year's inflation, length, down payment, and which investment (4 yes/no inputs).</li><li><b>Network:</b> 11 → 16 → 8 → 1, tanh hidden layers, sigmoid output. It trains with Adam for 30 passes, batch 64, learning rate 0.003 and then 0.001. Starting weights and reading order come from a fixed seed, so every visit trains exactly the same network.</li><li><b>Today's advice:</b> the network reads today's values for your country. A bank check comes first: savings must cover the down payment + buying costs, and the payment must be under the bank limit (default 40% of income).</li></ul>
+<h4 class='mh4'>How accurate is it</h4>
+<p>Test: the network is trained on 31 countries and tested on 8 countries it never saw (Belgium, Germany, France, Ireland, South Korea, the Netherlands, Romania, United States): 8,196 cases.</p>
+<p>In plain English:</p>
+<ul class='method'><li><b>It is right in 87 of 100 cases from countries it has never seen.</b> Always guessing "buy" would be right in 73 of 100, because buying won most of the time in history.</li><li><b>When it says "buy", it is right 87 times out of 100.</b> It finds 96 of every 100 cases where buying really won.</li><li><b>It is weaker at spotting when renting wins.</b> It finds about 63 of every 100 such cases. When it does say "rent", it is right 86 times out of 100.</li></ul>
+<div class='tablewrap'><table class='dt'><thead><tr><th>Metric</th><th>Plain-English meaning</th><th>Value</th></tr></thead><tbody><tr><td>Accuracy</td><td>How often the answer is right</td><td><b>87.1%</b></td></tr><tr><td>Precision, buy</td><td>When it says "buy", how often that is right</td><td>87.4%</td></tr><tr><td>Recall, buy</td><td>Of all cases where buying won, how many it finds</td><td>96.2%</td></tr><tr><td>F1, buy</td><td>Precision and recall in one score (1.0 = perfect)</td><td><b>0.916</b></td></tr><tr><td>Precision, rent</td><td>When it says "rent", how often that is right</td><td>86.1%</td></tr><tr><td>Recall, rent</td><td>Of all cases where renting won, how many it finds</td><td>62.7%</td></tr><tr><td>F1, rent</td><td>Combined score for "rent"</td><td><b>0.725</b></td></tr></tbody></table></div>
+<div class='tablewrap'><table class='dt'><thead><tr><th></th><th>History: buy won</th><th>History: rent won</th></tr></thead><tbody><tr><td><b>Network says buy</b></td><td>5,744 (right)</td><td>831 (wrong)</td></tr><tr><td><b>Network says rent</b></td><td>226 (wrong)</td><td>1,395 (right)</td></tr></tbody></table></div>
+<p>Limits:</p>
+<ul class='method'><li>Cases that start in neighbouring years overlap in time, so they are not fully independent. That is why testing is done on whole countries the network never saw.</li><li>History only covers 1980–2025, mostly a period of falling interest rates and rising house prices. The future may differ.</li></ul>
+<h3 class='mh'>Data used</h3>
+<p>All data was downloaded on <b>1 December 2026</b> (today's prices: 12 November 2026). "Data period" is the time the numbers describe.</p>
+<h4 class='mh4'>History (scenarios A and B, and the network)</h4>
+<div class='tablewrap'><table class='dt'><thead><tr><th>Data</th><th>What it tells the tool</th><th>Source (link)</th><th>Data period</th></tr></thead><tbody><tr><td>House price index, nominal, quarterly</td><td>Home price in every month</td><td><a href='https://sdmx.oecd.org/public/rest/data/OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,1.0/all?dimensionAtObservation=AllDimensions&amp;format=csvfilewithlabels' target='_blank' rel='noopener'>OECD Analytical house prices indicators</a></td><td>up to 2026-Q2; Slovakia from 2005-Q1</td></tr><tr><td>Rent price index, quarterly</td><td>Rent in every month</td><td>same OECD dataset</td><td>up to 2025-Q4 / 2026-Q4; Slovakia 1995-Q1 to 2025-Q4</td></tr><tr><td>Mortgage rate, new loans for house purchase (euro area)</td><td>Rate at the start and at each fixation</td><td><a href='https://data-api.ecb.europa.eu/service/data/MIR/M..B.A2C.A.R.A.2250.EUR.N?format=csvdata' target='_blank' rel='noopener'>ECB MFI interest rates (MIR)</a></td><td>2000-01 to 2026-09; Slovakia from 2004-01</td></tr><tr><td>30-year fixed mortgage rate (US)</td><td>Rate for the United States</td><td><a href='https://fred.stlouisfed.org/series/MORTGAGE30US' target='_blank' rel='noopener'>FRED MORTGAGE30US</a></td><td>1971 to Nov 2026</td></tr><tr><td>Long-term government bond yield</td><td>Rate where no mortgage rate is published: yield + 0.64 points (the median gap between ECB mortgage rates and yields)</td><td><a href='https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/.M.IRLT.PA.....?format=csvfilewithlabels' target='_blank' rel='noopener'>OECD Financial market statistics (IRLT)</a></td><td>monthly, up to 2026-10</td></tr><tr><td>Inflation, consumer prices</td><td>Moves income, living costs and savings to the right year</td><td><a href='https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG' target='_blank' rel='noopener'>World Bank FP.CPI.TOTL.ZG</a></td><td>1960–2025</td></tr><tr><td>S&amp;P 500 Total Return index</td><td>Investment "S&amp;P 500"</td><td><a href='https://finance.yahoo.com/quote/%5ESP500TR/history/' target='_blank' rel='noopener'>Yahoo Finance ^SP500TR</a> (monthly)</td><td>1988-01 to 2026-11</td></tr><tr><td>S&amp;P 500 with dividends, before 1988</td><td>Same, earlier years</td><td><a href='http://www.econ.yale.edu/~shiller/data/ie_data.xls' target='_blank' rel='noopener'>Robert Shiller, Yale (ie_data.xls)</a></td><td>1980–1987 used</td></tr><tr><td>Realty Income (O), adjusted close</td><td>Investment "Realty Income"</td><td><a href='https://finance.yahoo.com/quote/O/history/' target='_blank' rel='noopener'>Yahoo Finance O</a> (monthly)</td><td>1994-10 to 2026-11</td></tr><tr><td>US 10-year Treasury yield</td><td>Investment "US bonds": each month buy a 10-year bond at last month's yield and value it at this month's yield</td><td><a href='https://fred.stlouisfed.org/series/GS10' target='_blank' rel='noopener'>FRED GS10</a></td><td>1953 to 2026-10</td></tr><tr><td>Exchange rates, monthly average, per euro</td><td>Converts USD investments into local currency; old currencies such as SKK</td><td><a href='https://data-api.ecb.europa.eu/service/data/EXR/M..EUR.SP00.A?format=csvdata' target='_blank' rel='noopener'>ECB reference rates (EXR)</a></td><td>1999-01 to 2026-11</td></tr><tr><td>Deutsche Mark per USD</td><td>Euro stand-in before 1999</td><td><a href='https://fred.stlouisfed.org/series/EXGEUS' target='_blank' rel='noopener'>FRED EXGEUS</a></td><td>1971–2001</td></tr><tr><td>Country names and currencies</td><td>Which currency each country uses</td><td><a href='https://download.geonames.org/export/dump/countryInfo.txt' target='_blank' rel='noopener'>GeoNames country info</a></td><td>snapshot</td></tr></tbody></table></div>
+<h4 class='mh4'>Today (price and rent of the home, map)</h4>
+<div class='tablewrap'><table class='dt'><thead><tr><th>Data</th><th>What it tells the tool</th><th>Source (link)</th><th>Data period</th></tr></thead><tbody><tr><td>Price-to-rent ratio, centre / outside (by city)</td><td>Today's rent for the home</td><td><a href='https://www.numbeo.com/property-investment/rankings.jsp' target='_blank' rel='noopener'>Numbeo Property Prices Index</a></td><td>2026 Mid-Year</td></tr><tr><td>Price-to-income ratio, rental yield (by city)</td><td>Shown on the page</td><td>same</td><td>2026 Mid-Year</td></tr><tr><td>Price per m², centre / outside (EUR)</td><td>Today's price of the home</td><td><a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=100' target='_blank' rel='noopener'>Numbeo item 100</a>, <a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=101' target='_blank' rel='noopener'>item 101</a></td><td>12 Nov 2026</td></tr><tr><td>Rent 1-bed / 3-bed, centre (EUR/month)</td><td>Shown for comparison</td><td><a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=26' target='_blank' rel='noopener'>Numbeo item 26</a>, <a href='https://www.numbeo.com/cost-of-living/prices_by_city.jsp?displayCurrency=EUR&amp;itemId=28' target='_blank' rel='noopener'>item 28</a></td><td>12 Nov 2026</td></tr><tr><td>City coordinates</td><td>Distances on the map</td><td><a href='https://download.geonames.org/export/dump/cities15000.zip' target='_blank' rel='noopener'>GeoNames cities15000</a> (CC BY 4.0)</td><td>snapshot</td></tr><tr><td>Country outlines</td><td>Map drawing</td><td><a href='https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json' target='_blank' rel='noopener'>world-atlas 2.0.2</a></td><td>2.0.2</td></tr></tbody></table></div>
+<p>Notes:</p>
+<ul class='method'><li>Numbeo data is crowd-sourced. The other sources are official statistics or market prices.</li><li>OECD rent indexes follow rents paid by all tenants, including old and regulated contracts, so they usually rise more slowly than rents for new tenants. This makes renting look cheaper in the past than it was for someone looking for a flat.</li><li>Quarterly indexes are placed in the middle month of the quarter and joined with straight lines in logs.</li></ul>
+<h3 class='mh'>What is not used, and why</h3>
+<div class='tablewrap'><table class='dt'><thead><tr><th>Cost</th><th>Used?</th><th>Why</th></tr></thead><tbody><tr><td>Electricity, gas, heating, water, waste</td><td>Inside "living costs"</td><td>You pay them whether you rent or own the same flat, so they are the same in A and B. No open per-city data exists (Numbeo's utilities table is access-restricted).</td></tr><tr><td>Upkeep, repairs fund, property tax, insurance</td><td>Yes, 1.2% of home value a year (editable)</td><td>Only owners pay them.</td></tr><tr><td>Buying and selling costs</td><td>Yes, 4% and 3% (editable)</td><td>Taxes, notary, bank and agent fees.</td></tr><tr><td>Taxes on investment gains, dividends or rent, mortgage tax relief, rent deposit</td><td>No</td><td>They depend on each country's rules.</td></tr><tr><td>Investment fund fees</td><td>No</td><td>The indexes have none; a real fund costs about 0.03–0.5% a year.</td></tr></tbody></table></div>
+<h3 class='mh'>Research behind the method</h3>
+<ul class='method'><li>Ben Felix (PWL Capital, 2019), renting vs owning and the 5% rule: <a href='https://pwlcapital.com/?p=4924' target='_blank' rel='noopener'>https://pwlcapital.com/?p=4924</a></li><li>Eichholtz (1997), A Long Run House Price Index: The Herengracht Index, 1628–1973: <a href='https://ideas.repec.org/a/bla/reesec/v25y1997i2p175-192.html' target='_blank' rel='noopener'>https://ideas.repec.org/a/bla/reesec/v25y1997i2p175-192.html</a></li><li>Jordà, Knoll, Kuvshinov, Schularick, Taylor (2017), The Rate of Return on Everything, 1870–2015: <a href='https://www.nber.org/papers/w24112' target='_blank' rel='noopener'>https://www.nber.org/papers/w24112</a></li></ul>
+<p>Past results do not guarantee future ones. This is a study tool, not financial advice.</p>
         </div>
       </section>
     </main>
   </div>
-  <footer>Market data is crowd-sourced (Numbeo) or national averages (ECB, BIS, World Bank, FRED); a single flat can differ a lot. Change any blank field to your real numbers for a sharper answer.</footer>
+  <footer>Past results do not guarantee future ones. This is a study tool, not financial advice.</footer>
 </div>
 <div class="tip" id="tip" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
-<script src="data.js?v=3"></script>
-<script src="world.js?v=3"></script>
-<script src="model.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="data.js?v=4"></script>
+<script src="history.js?v=4"></script>
+<script src="world.js?v=4"></script>
+<script src="model.js?v=4"></script>
+<script src="app.js?v=4"></script>
